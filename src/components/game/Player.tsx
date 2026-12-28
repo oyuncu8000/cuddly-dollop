@@ -162,6 +162,21 @@ export default function Player() {
     const st = useUI.getState();
     const { bx: BOUND_X, bz: BOUND_Z } = boundsFor(st.arenaW, st.arenaD);
 
+    /* --- güvenlik ağı: geçersiz durumda doğuş padına toparla --- */
+    if (
+      !Number.isFinite(v.px) ||
+      !Number.isFinite(v.pz) ||
+      !Number.isFinite(v.feetY)
+    ) {
+      v.px = 0;
+      v.pz = 0;
+      v.feetY = st.mineInside ? MINE.caveFloor : 0;
+      v.speed = 0;
+      v.vy = 0;
+      v.phase = "idle";
+      v.snapCam = true;
+    }
+
     /* --- ışınlama talebi (patlama noktasına) --- */
     if (teleportRequest.pending) {
       teleportRequest.pending = false;
@@ -354,6 +369,20 @@ export default function Player() {
     } else {
       v.px = clamp(v.px, -BOUND_X, BOUND_X);
       v.pz = clamp(v.pz, -BOUND_Z, BOUND_Z);
+    }
+
+    /* --- KATI ZEMİN: hiçbir faz/bug'da zemine girilemez --- */
+    // yüzeyde zemin y=0, mağarada kubbe tabanı. Karakterin ayağı
+    // her koşulda bu seviyenin üstünde kalır; aşağı sızarsa anında
+    // zemine oturtulur ve iniş fazına alınır.
+    const solidFloor = st.mineInside ? MINE.caveFloor : 0;
+    if (v.feetY < solidFloor) {
+      v.feetY = solidFloor;
+      v.vy = 0;
+      if (v.phase === "glide" || v.phase === "cruise") {
+        v.phase = "land";
+        v.t = 0;
+      }
     }
 
     /* --- gövde yerleşimi --- */

@@ -102,24 +102,21 @@ function findSpot(
   return null;
 }
 
-/* ---------- açılış ışıltısı + flaş ---------- */
+/* ---------- açılış ışıltısı ---------- */
+// NOT: buraya pointLight konmaz — sahnedeki ışık sayısı sabit kalarak
+// her kutu açılışında shader yeniden derlemesi (takılma) engellenir.
+// Parıltıyı Sparkles + bloom sağlar.
 function BurstFX({ b }: { b: Burst }) {
-  const light = useRef<THREE.PointLight>(null!);
-  useFrame((state) => {
-    if (!light.current) return;
-    const age = state.clock.elapsedTime - b.t0;
-    light.current.intensity = Math.max(0, 60 * (1 - age / 0.5));
-  });
+  void b;
   return (
     <group position={[b.x, b.y, b.z]}>
       <Sparkles
-        count={42}
-        scale={[2.6, 2.6, 2.6]}
-        size={4.5}
-        speed={1.6}
+        count={54}
+        scale={[3.2, 3.2, 3.2]}
+        size={5.2}
+        speed={1.8}
         color="#ffd34d"
       />
-      <pointLight ref={light} color="#ffd34d" intensity={50} distance={12} decay={2} />
     </group>
   );
 }

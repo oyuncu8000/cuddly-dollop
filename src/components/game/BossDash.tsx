@@ -119,6 +119,7 @@ export default function BossDash() {
   const bossRef = useRef<THREE.Group>(null!);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const lightRef = useRef<THREE.PointLight>(null!);
+  const bossLight = useRef<THREE.PointLight>(null!);
   const shellRef = useRef<THREE.Mesh>(null!);
   const ringRef = useRef<THREE.Mesh>(null!);
   const phase = useRef<Phase>("fly");
@@ -241,6 +242,7 @@ export default function BossDash() {
       boss.position.set(x, y, z);
       boss.rotation.y = dash.heading + BOSS_YAW;
       boss.rotation.x = BOSS_PITCH;
+      if (bossLight.current) bossLight.current.position.set(x, y + 1.2, z);
       spawnTrail(x, y, z, 7);
       if (traveled.current >= DASH_DIST) {
         // patlama!
@@ -342,6 +344,15 @@ export default function BossDash() {
       <>
         <points geometry={trail.geo} material={trail.mat} frustumCulled={false} />
         <points geometry={burst.geo} material={burst.mat} frustumCulled={false} />
+        {/* patron ışığı hep mounted: dash başlarken shader yeniden derlemesi olmasın */}
+        <pointLight
+          ref={bossLight}
+          color="#7a5cff"
+          intensity={0}
+          distance={20}
+          decay={2}
+        />
+        <pointLight ref={lightRef} color="#ffa14d" intensity={0} distance={60} decay={2} />
       </>
     );
   }
@@ -357,8 +368,14 @@ export default function BossDash() {
         <group scale={s} position={[-cx * s, -cy * s, -cz * s]}>
           <primitive object={gltf.scene} />
         </group>
-        <pointLight color="#7a5cff" intensity={26} distance={20} decay={2} />
       </group>
+      <pointLight
+        ref={bossLight}
+        color="#7a5cff"
+        intensity={26}
+        distance={20}
+        decay={2}
+      />
 
       {/* patlama kabuğu */}
       <mesh ref={shellRef} visible={false}>

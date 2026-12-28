@@ -26,11 +26,19 @@ const ODZ = MZ / Math.hypot(MX, MZ);
 const CAVE_FLOOR = -38;
 
 export const MINE = {
-  // yüzey girişi (magical_abandoned_mine.glb burada durur)
+  // maden adası (magical_abandoned_mine.glb — aynı yerde, aynı görünümde kalır)
+  // ve yer altı mağara merkezi
   x: MX,
   z: MZ,
   rotY: Math.atan2(-MX, -MZ), // yüzü arena merkezine baksın
-  enterR: 3.6, // girişe bu kadar yaklaşınca yer altına inilir
+  // giriş portalı (mana_fantasy_teamed_portal.glb): adanın önünde, arena
+  // merkezine bakan kapı — oyuncu buradan yer altına iner
+  portal: {
+    x: MX - ODX * 5.6,
+    z: MZ - ODZ * 5.6,
+    rotY: 0, // aşağıda dolduruluyor
+  },
+  enterR: 3.2, // portala bu kadar yaklaşınca yer altına inilir
   // yer altı mağara
   caveFloor: CAVE_FLOOR,
   caveRadius: 26, // kubbe yarıçapı
@@ -38,13 +46,18 @@ export const MINE = {
   // mağara içindeki çıkış portalı
   exit: { x: MX + ODX * 15, z: MZ + ODZ * 15 },
   // yüzeyde ışınlanınca çıkılan nokta (yeniden tetiklemesin diye girişin dışında)
-  exitOut: { x: MX + ODX * 6, z: MZ + ODZ * 6 },
+  exitOut: { x: MX + ODX * 7, z: MZ + ODZ * 7 },
   // NPC'lerin madencilik yaptığı damar noktaları (mağara merkezine göre)
   workSpots: [0.5, 1.75, 3.0, 4.25, 5.5].map((a) => ({
     x: MX + Math.sin(a) * 7.5,
     z: MZ + Math.cos(a) * 7.5,
   })),
 } as const;
+// portal yüzü arena merkezine baksın
+(MINE.portal as { rotY: number }).rotY = Math.atan2(
+  -MINE.portal.x,
+  -MINE.portal.z
+);
 
 // NPC maden döngüsü
 export const MINE_WORK_TIME = 55; // madende bekleme (saniye)
@@ -60,6 +73,7 @@ export const MODEL_URLS = {
   world: "https://fs.lellm.one/starry_night.glb",
   mine: "https://fs.lellm.one/magical_abandoned_mine.glb",
   diamond: "https://fs.lellm.one/diamond.glb",
+  portal: "https://fs.lellm.one/mana_fantasy_teamed_portal.glb",
 } as const;
 
 export const PRELOAD_LIST: { url: string; label: string }[] = [
@@ -71,4 +85,5 @@ export const PRELOAD_LIST: { url: string; label: string }[] = [
   { url: MODEL_URLS.npc, label: "Siberpunk Kaşifler" },
   { url: MODEL_URLS.mine, label: "Terkedilmiş Maden" },
   { url: MODEL_URLS.diamond, label: "Elmas" },
+  { url: MODEL_URLS.portal, label: "Büyü Portalı" },
 ];

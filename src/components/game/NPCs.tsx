@@ -224,7 +224,8 @@ export default function NPCs() {
           if (
             Math.hypot(x - playerState.px, z - playerState.pz) > 26 &&
             Math.hypot(x, z) > 10 &&
-            Math.hypot(x - MINE.x, z - MINE.z) > 12
+            Math.hypot(x - MINE.x, z - MINE.z) > 12 &&
+            Math.hypot(x - MINE.portal.x, z - MINE.portal.z) > 8
           )
             break;
         }
@@ -299,8 +300,8 @@ export default function NPCs() {
           if (n.wait <= 0) {
             if (rngRef.current() < MINE_TRIP_CHANCE) {
               n.state = "toMine";
-              n.tx = MINE.x;
-              n.tz = MINE.z;
+              n.tx = MINE.portal.x;
+              n.tz = MINE.portal.z;
               n.talt = ALT_MIN;
               n.wait = 0;
             } else {
@@ -353,8 +354,9 @@ export default function NPCs() {
         if (reach < 2.4) {
           n.state = "ascend";
           n.timer = 0;
-          n.x = MINE.x;
-          n.z = MINE.z;
+          // yüzeye portaldan çıkar
+          n.x = MINE.portal.x;
+          n.z = MINE.portal.z;
         }
       } else if (n.state === "ascend") {
         n.timer += dt;

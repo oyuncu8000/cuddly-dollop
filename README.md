@@ -12,7 +12,7 @@ Neon tarz, üçüncü şahıs uçuş oyunu (React Three Fiber + Next.js 14).
 - **Kullanıcı adı:** İlk girişte sorulur; localStorage + Vercel Postgres uyumlu SQL'e kaydedilir (`sql/schema.sql`, `/api/scores`).
 - **Patron dash:** `X` (mobil: ekrana çift dokun) → karakter takla atır, önünde `dimension_raid_boss` belirir, parçacık iziyle ileri fırlar, patlama efekti + ses; karakter patlama noktasına ışınlanır. Patlama kimseye zarar vermez.
 - **NPC'ler:** `cyberpunk_character.glb` — oyuncuyla aynı yükseklikte (yaklaşık 2.7 birim) uçar; NPC'ler birbirine ve oyuncuya asla temas etmez. Zemin büyüdükçe 1 → 2 → 3, zemin tamamen büyüyünce 4.
-- **Maden biyomu (yer altı):** Yüzeyde `magical_abandoned_mine.glb` girişi bulunur. Girişe yaklaşınca ekran kararıp yer altı mağara biyomuna inilir (kristal damarlar, sarkıtlar, terk edilmiş maden dekoru). Mağaradaki **ÇIKIŞ** portalından yüzeye dönülür.
+- **Maden biyomu (yer altı):** Yüzeyde `magical_abandoned_mine.glb` maden adası durur; önündeki `mana_fantasy_teamed_portal.glb` büyü portalına yaklaşınca ekran kararıp yer altı mağara biyomuna inilir (kristal damarlar, sarkıtlar, terk edilmiş maden dekoru). Mağaradaki **ÇIKIŞ** portalından yüzeye dönülür. Mağara sahnesi her karede hazır bekler (ışık sayısı sabit) — geçişte takılma/çökme olmaz. Zemin katıdır: karakter hiçbir koşulda zemine sızamaz.
 - **NPC maden döngüsü:** NPC'ler ara ara maden girişine uçar, yer altına inip bir kristal damarda **55 saniye** çalışır. Dönmeye karar verdiklerinde kafalarının üstünde parlayan `diamond.glb` belirir — bu NPC'nin elmas taşıdığı anlamına gelir. Elmaslı NPC'ye **sağ tık** (mobil: NPC'ye **çift dokun**) → **+15 puan**.
 
 ## Modeller (zip'e gömülü DEĞİL)

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Sparkles } from "@react-three/drei";
 import * as THREE from "three";
@@ -98,14 +98,14 @@ type Crystal = {
   r: number;
   tilt: number;
   rotY: number;
-  c: string;
-  light: boolean;
+  c: number; // palet indeksi
 };
+
+const CRYSTAL_PALETTE = ["#35f2ff", "#ff4fe0", "#8a5cff", "#4df0ff"];
 
 function genCrystals(): Crystal[] {
   const rng = mulberry32(90210);
   const out: Crystal[] = [];
-  const palette = ["#35f2ff", "#ff4fe0", "#8a5cff", "#4df0ff"];
   let guard = 0;
   while (out.length < 16 && guard < 400) {
     guard++;
@@ -116,18 +116,14 @@ function genCrystals(): Crystal[] {
     // iniş noktası, çıkış portalı ve damar noktaları açık kalsın
     if (Math.hypot(x - MINE.x, z - MINE.z) < 4.5) continue;
     if (Math.hypot(x - MINE.exit.x, z - MINE.exit.z) < 5) continue;
-    if (
-      MINE.workSpots.some((s) => Math.hypot(s.x - x, s.z - z) < 4)
-    )
-      continue;
+    if (MINE.workSpots.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
     out.push({
       x,
       z,
-      r: 0.5 + rng() * 1.1,
+      r: 0.55 + rng() * 1.15,
       tilt: (rng() - 0.5) * 0.5,
       rotY: rng() * Math.PI * 2,
-      c: palette[Math.floor(rng() * palette.length)],
-      light: out.length % 4 === 0, // her 4 kristalde bir ışık
+      c: Math.floor(rng() * CRYSTAL_PALETTE.length),
     });
   }
   return out;
@@ -144,8 +140,8 @@ type Stal = {
 function genStalagmites(): Stal[] {
   const rng = mulberry32(5150);
   const out: Stal[] = [];
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2 + rng() * 0.5;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + rng() * 0.5;
     const r = 17 + rng() * 6;
     out.push({
       x: MINE.x + Math.sin(a) * r,
@@ -160,14 +156,14 @@ function genStalagmites(): Stal[] {
 
 /* ================= ana bileşen ================= */
 export default function Mine() {
-  const mineInside = useUI((s) => s.mineInside);
-  const [gltf, setGltf] = useState<GLTFResultLike | null>(null);
-  const [entrance, setEntrance] = useState<THREE.Group | null>(null);
+  const [island, setIsland] = useState<THREE.Group | null>(null);
   const [decor, setDecor] = useState<THREE.Group | null>(null);
+  const [portalObj, setPortalObj] = useState<THREE.Group | null>(null);
 
   const exitRing = useRef<THREE.Mesh>(null!);
   const exitGlow = useRef<THREE.Mesh>(null!);
-  const enterLight = useRef<THREE.PointLight>(null!);
+  const portalLight = useRef<THREE.PointLight>(null!);
+  const stalRef = useRef<THREE.InstancedMesh>(null!);
 
   const crystals = useMemo(genCrystals, []);
   const stals = useMemo(genStalagmites, []);
@@ -177,6 +173,56 @@ export default function Mine() {
   );
   const enterLabel = useMemo(() => makeLabelSprite("MADEN", "#b98cff"), []);
   const exitLabel = useMemo(() => makeLabelSprite("ÇIKIŞ", "#ff8fe0"), []);
+
+  // paylaşılan malzemeler (draw call / program sayısını düşük tutar)
+  const crystalMats = useMemo(
+    () =>
+      CRYSTAL_PALETTE.map(
+        (c) =>
+          new THREE.MeshStandardMaterial({
+            color: c,
+            emissive: c,
+            emissiveIntensity: 1.6,
+            roughness: 0.25,
+            metalness: 0.1,
+            flatShading: true,
+          })
+      ),
+    []
+  );
+  const ringMats = useMemo(
+    () => [
+      new THREE.MeshStandardMaterial({
+        color: "#35f2ff",
+        emissive: "#35f2ff",
+        emissiveIntensity: 1.2,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: "#ff4fe0",
+        emissive: "#ff4fe0",
+        emissiveIntensity: 1.2,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+      }),
+    ],
+    []
+  );
+  const stalGeo = useMemo(() => new THREE.ConeGeometry(1, 1, 6), []);
+  const stalMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#161226",
+        roughness: 0.9,
+        metalness: 0.15,
+        flatShading: true,
+      }),
+    []
+  );
+  const crystalGeo = useMemo(() => new THREE.IcosahedronGeometry(1, 0), []);
 
   // kubbe geometrisi: gürültüyle pürüzlendirilmiş mağara duvarı
   const domeGeo = useMemo(() => {
@@ -194,40 +240,81 @@ export default function Mine() {
     return geo;
   }, []);
 
-  // maden modeli
+  // sarkıtlar: tek InstancedMesh (1 draw call)
+  useLayoutEffect(() => {
+    const m = stalRef.current;
+    if (!m) return;
+    const dummy = new THREE.Object3D();
+    stals.forEach((s, i) => {
+      dummy.position.set(s.x, MINE.caveFloor + s.h / 2, s.z);
+      dummy.rotation.set(0.06, s.rotY, 0.05);
+      dummy.scale.set(s.r, s.h, s.r);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  }, [stals]);
+
+  // maden modeli: ada (yüzey, aynı görünüm) + mağara dekoru
   useEffect(() => {
     let alive = true;
     loadGltfCached(MODEL_URLS.mine)
       .then((g) => {
         if (!alive) return;
         boostMaterials(g.scene, 0.85);
-
-        // yüzey girişi: 7 birim boya, tabanı yerde
         const box = new THREE.Box3().setFromObject(g.scene);
         const size = new THREE.Vector3();
         const center = new THREE.Vector3();
         box.getSize(size);
         box.getCenter(center);
         const s = 7 / Math.max(size.y, 0.001);
-        const eg = new THREE.Group();
+
+        // yüzeydeki maden adası — aynı yerde, aynı görünümde
+        const ig = new THREE.Group();
         const inner = g.scene.clone(true);
         inner.scale.setScalar(s);
         inner.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-        eg.add(inner);
-        setEntrance(eg);
+        ig.add(inner);
+        setIsland(ig);
 
         // mağara içindeki terk edilmiş maden dekoru
         const dg = new THREE.Group();
         const inner2 = g.scene.clone(true);
         inner2.scale.setScalar(s * 0.72);
-        inner2.position.set(-center.x * s * 0.72, -box.min.y * s * 0.72, -center.z * s * 0.72);
+        inner2.position.set(
+          -center.x * s * 0.72,
+          -box.min.y * s * 0.72,
+          -center.z * s * 0.72
+        );
         dg.add(inner2);
         setDecor(dg);
       })
       .catch((e) => console.error("maden modeli", e));
+
+    // giriş portalı (mana_fantasy_teamed_portal.glb)
+    loadGltfCached(MODEL_URLS.portal)
+      .then((g) => {
+        if (!alive) return;
+        boostMaterials(g.scene, 1.0);
+        const box = new THREE.Box3().setFromObject(g.scene);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const s = 6.4 / Math.max(size.y, 0.001);
+        const pg = new THREE.Group();
+        const inner = g.scene.clone(true);
+        inner.scale.setScalar(s);
+        inner.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        pg.add(inner);
+        setPortalObj(pg);
+      })
+      .catch((e) => console.error("portal modeli", e));
+
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useFrame((state, dtraw) => {
@@ -237,8 +324,8 @@ export default function Mine() {
 
     /* --- geçiş tetikleyicileri --- */
     const dEnter = Math.hypot(
-      playerState.px - MINE.x,
-      playerState.pz - MINE.z
+      playerState.px - MINE.portal.x,
+      playerState.pz - MINE.portal.z
     );
     if (!st.mineInside && dEnter < MINE.enterR && playerState.feetY < 4) {
       enterMine();
@@ -254,8 +341,8 @@ export default function Mine() {
     }
 
     /* --- canlı efektler --- */
-    if (enterLight.current)
-      enterLight.current.intensity = 34 + Math.sin(t * 2.4) * 10;
+    if (portalLight.current)
+      portalLight.current.intensity = 30 + Math.sin(t * 2.4) * 9;
     if (exitRing.current) {
       const m = exitRing.current.material as THREE.MeshStandardMaterial;
       m.emissiveIntensity = 1.4 + Math.sin(t * 3.2) * 0.7;
@@ -265,14 +352,31 @@ export default function Mine() {
       (exitGlow.current.material as THREE.MeshBasicMaterial).opacity =
         0.35 + Math.sin(t * 2.6) * 0.15;
     }
-    void dt;
   });
 
   return (
     <group>
-      {/* ==================== YÜZEY GİRİŞİ ==================== */}
+      {/* ==================== YÜZEY ==================== */}
+
+      {/* maden adası — magical_abandoned_mine.glb, aynı yerde/aynı görünüm */}
       <group position={[MINE.x, 0, MINE.z]} rotation-y={MINE.rotY}>
-        {entrance && <primitive object={entrance} />}
+        {island && <primitive object={island} />}
+        <mesh position={[0, 0.06, 0]} rotation-x={-Math.PI / 2}>
+          <ringGeometry args={[2.6, 3.3, 44]} />
+          <meshStandardMaterial
+            color="#8a5cff"
+            emissive="#8a5cff"
+            emissiveIntensity={1.7}
+            transparent
+            opacity={0.8}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      </group>
+
+      {/* GİRİŞ PORTALI — mana_fantasy_teamed_portal.glb */}
+      <group position={[MINE.portal.x, 0, MINE.portal.z]} rotation-y={MINE.portal.rotY}>
+        {portalObj && <primitive object={portalObj} />}
         <mesh position={[0, 0.06, 0]} rotation-x={-Math.PI / 2}>
           <ringGeometry args={[2.6, 3.3, 44]} />
           <meshStandardMaterial
@@ -296,28 +400,34 @@ export default function Mine() {
           />
         </mesh>
         <pointLight
-          ref={enterLight}
-          position={[0, 3.4, 1.5]}
+          ref={portalLight}
+          position={[0, 2.8, 0]}
           color="#9a6bff"
-          intensity={34}
+          intensity={30}
           distance={22}
           decay={2}
         />
       </group>
-      {/* tabela girişle birlikte döndürülmesin (her zaman okunur) */}
-      <primitive object={enterLabel} position={[MINE.x, 8.6, MINE.z]} />
+      {/* tabela döndürülmeden her zaman okunur */}
+      <primitive
+        object={enterLabel}
+        position={[MINE.portal.x, 7.8, MINE.portal.z]}
+      />
       <Sparkles
         count={36}
         scale={[7, 6, 7]}
-        position={[MINE.x, 3.5, MINE.z]}
+        position={[MINE.portal.x, 3.5, MINE.portal.z]}
         size={3.2}
         speed={0.3}
         color="#b98cff"
         opacity={0.6}
       />
 
-      {/* ==================== YER ALTI MAĞARA ==================== */}
-      <group visible={mineInside}>
+      {/* ==================== YER ALTI MAĞARA ====================
+          NOT: grup her zaman görünür — sahnedeki ışık sayısı sabit kalır,
+          madene girerken shader yeniden derlemesi olmaz (kasma/çökme yok).
+          Zeminin altında kaldığı için yüzeyden görünmez. */}
+      <group>
         {/* kubbe */}
         <mesh
           geometry={domeGeo}
@@ -384,89 +494,39 @@ export default function Mine() {
           decay={1.8}
         />
 
-        {/* kristal damarları */}
+        {/* kristal damarları (paylaşılan malzeme + geometri) */}
         {crystals.map((c, i) => (
-          <group
+          <mesh
             key={`c${i}`}
-            position={[c.x, MINE.caveFloor, c.z]}
+            geometry={crystalGeo}
+            material={crystalMats[c.c]}
+            position={[c.x, MINE.caveFloor + c.r * 0.9, c.z]}
             rotation={[c.tilt, c.rotY, c.tilt * 0.6]}
-          >
-            <mesh position={[0, c.r * 0.95, 0]}>
-              <icosahedronGeometry args={[c.r, 0]} />
-              <meshStandardMaterial
-                color={c.c}
-                emissive={c.c}
-                emissiveIntensity={1.5}
-                roughness={0.25}
-                metalness={0.1}
-                flatShading
-              />
-            </mesh>
-            <mesh position={[0, c.r * 0.5, 0]} scale={[0.55, 0.8, 0.55]}>
-              <icosahedronGeometry args={[c.r * 0.8, 0]} />
-              <meshStandardMaterial
-                color={c.c}
-                emissive={c.c}
-                emissiveIntensity={1.1}
-                roughness={0.3}
-                flatShading
-              />
-            </mesh>
-            {c.light && (
-              <pointLight
-                position={[0, c.r * 1.4, 0]}
-                color={c.c}
-                intensity={9}
-                distance={16}
-                decay={2}
-              />
-            )}
-          </group>
+            scale={[c.r, c.r * 1.9, c.r]}
+          />
         ))}
 
         {/* NPC'lerin çalıştığı maden damarları */}
         {MINE.workSpots.map((s, i) => (
           <group key={`w${i}`} position={[s.x, MINE.caveFloor, s.z]}>
-            <mesh position={[0, 1.1, 0]} scale={[1.1, 2.1, 1.1]}>
-              <icosahedronGeometry args={[1, 0]} />
-              <meshStandardMaterial
-                color={i % 2 ? "#ff4fe0" : "#35f2ff"}
-                emissive={i % 2 ? "#ff4fe0" : "#35f2ff"}
-                emissiveIntensity={1.8}
-                roughness={0.22}
-                flatShading
-              />
-            </mesh>
-            <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2}>
+            <mesh
+              geometry={crystalGeo}
+              material={crystalMats[i % 2]}
+              position={[0, 1.15, 0]}
+              scale={[1.1, 2.2, 1.1]}
+            />
+            <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} material={ringMats[i % 2]}>
               <ringGeometry args={[1.3, 1.65, 28]} />
-              <meshStandardMaterial
-                color={i % 2 ? "#ff4fe0" : "#35f2ff"}
-                emissive={i % 2 ? "#ff4fe0" : "#35f2ff"}
-                emissiveIntensity={1.2}
-                transparent
-                opacity={0.55}
-                side={THREE.DoubleSide}
-              />
             </mesh>
           </group>
         ))}
 
-        {/* sarkıt ve dikitler */}
-        {stals.map((s, i) => (
-          <mesh
-            key={`s${i}`}
-            position={[s.x, MINE.caveFloor + s.h / 2, s.z]}
-            rotation={[0.06, s.rotY, 0.05]}
-          >
-            <coneGeometry args={[s.r, s.h, 6]} />
-            <meshStandardMaterial
-              color="#161226"
-              roughness={0.9}
-              metalness={0.15}
-              flatShading
-            />
-          </mesh>
-        ))}
+        {/* sarkıt ve dikitler — tek instanced mesh */}
+        <instancedMesh
+          ref={stalRef}
+          args={[stalGeo, stalMat, stals.length]}
+          frustumCulled={false}
+        />
 
         {/* terk edilmiş maden dekoru */}
         {decor && (
