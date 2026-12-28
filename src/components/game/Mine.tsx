@@ -156,9 +156,9 @@ function genStalagmites(): Stal[] {
 
 /* ================= ana bileşen ================= */
 export default function Mine() {
-  const [island, setIsland] = useState<THREE.Group | null>(null);
   const [decor, setDecor] = useState<THREE.Group | null>(null);
   const [portalObj, setPortalObj] = useState<THREE.Group | null>(null);
+  const [exitPortal, setExitPortal] = useState<THREE.Group | null>(null);
 
   const exitRing = useRef<THREE.Mesh>(null!);
   const exitGlow = useRef<THREE.Mesh>(null!);
@@ -255,7 +255,8 @@ export default function Mine() {
     m.instanceMatrix.needsUpdate = true;
   }, [stals]);
 
-  // maden modeli: ada (yüzey, aynı görünüm) + mağara dekoru
+  // maden modeli: YALNIZCA yer altı dekoru (ana dünyada görünmez);
+  // ana dünyada yalnızca portal modeli var
   useEffect(() => {
     let alive = true;
     loadGltfCached(MODEL_URLS.mine)
@@ -268,14 +269,6 @@ export default function Mine() {
         box.getSize(size);
         box.getCenter(center);
         const s = 7 / Math.max(size.y, 0.001);
-
-        // yüzeydeki maden adası — aynı yerde, aynı görünümde
-        const ig = new THREE.Group();
-        const inner = g.scene.clone(true);
-        inner.scale.setScalar(s);
-        inner.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-        ig.add(inner);
-        setIsland(ig);
 
         // mağara içindeki terk edilmiş maden dekoru
         const dg = new THREE.Group();
@@ -291,7 +284,7 @@ export default function Mine() {
       })
       .catch((e) => console.error("maden modeli", e));
 
-    // giriş portalı (mana_fantasy_teamed_portal.glb)
+    // portal modeli: yüzey girişi + mağara içi çıkış kapısı
     loadGltfCached(MODEL_URLS.portal)
       .then((g) => {
         if (!alive) return;
@@ -301,13 +294,17 @@ export default function Mine() {
         const center = new THREE.Vector3();
         box.getSize(size);
         box.getCenter(center);
-        const s = 6.4 / Math.max(size.y, 0.001);
-        const pg = new THREE.Group();
-        const inner = g.scene.clone(true);
-        inner.scale.setScalar(s);
-        inner.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-        pg.add(inner);
-        setPortalObj(pg);
+        const mk = (h: number) => {
+          const sc = h / Math.max(size.y, 0.001);
+          const grp = new THREE.Group();
+          const inner = g.scene.clone(true);
+          inner.scale.setScalar(sc);
+          inner.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
+          grp.add(inner);
+          return grp;
+        };
+        setPortalObj(mk(6.4)); // yüzey girişi
+        setExitPortal(mk(4.6)); // mağara içi çıkış kapısı
       })
       .catch((e) => console.error("portal modeli", e));
 
@@ -356,23 +353,8 @@ export default function Mine() {
 
   return (
     <group>
-      {/* ==================== YÜZEY ==================== */}
-
-      {/* maden adası — magical_abandoned_mine.glb, aynı yerde/aynı görünüm */}
-      <group position={[MINE.x, 0, MINE.z]} rotation-y={MINE.rotY}>
-        {island && <primitive object={island} />}
-        <mesh position={[0, 0.06, 0]} rotation-x={-Math.PI / 2}>
-          <ringGeometry args={[2.6, 3.3, 44]} />
-          <meshStandardMaterial
-            color="#8a5cff"
-            emissive="#8a5cff"
-            emissiveIntensity={1.7}
-            transparent
-            opacity={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      </group>
+      {/* ==================== YÜZEY ====================
+          Ana dünyada YALNIZCA portal görünür — maden modeli yok. */}
 
       {/* GİRİŞ PORTALI — mana_fantasy_teamed_portal.glb */}
       <group position={[MINE.portal.x, 0, MINE.portal.z]} rotation-y={MINE.portal.rotY}>
@@ -537,8 +519,12 @@ export default function Mine() {
           />
         )}
 
-        {/* ÇIKIŞ portalı */}
-        <group position={[MINE.exit.x, MINE.caveFloor, MINE.exit.z]}>
+        {/* ÇIKIŞ portalı — normal dünyaya dönüş SADECE buradan (oyuncuya özel) */}
+        <group
+          position={[MINE.exit.x, MINE.caveFloor, MINE.exit.z]}
+          rotation-y={Math.atan2(MINE.x - MINE.exit.x, MINE.z - MINE.exit.z)}
+        >
+          {exitPortal && <primitive object={exitPortal} />}
           <mesh ref={exitRing} position={[0, 0.07, 0]} rotation-x={-Math.PI / 2}>
             <ringGeometry args={[2.1, 2.75, 44]} />
             <meshStandardMaterial

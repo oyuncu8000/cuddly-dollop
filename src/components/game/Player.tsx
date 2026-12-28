@@ -162,6 +162,13 @@ export default function Player() {
     const st = useUI.getState();
     const { bx: BOUND_X, bz: BOUND_Z } = boundsFor(st.arenaW, st.arenaD);
 
+    /* --- katman tabanı ve süzülme yüksekliği --- */
+    // Yükseklikler HER ZAMAN tabana göre hesaplanır: yüzeyde taban 0,
+    // mağarada kubbe tabanı. Aksi halde mağarada kalkış karakteri
+    // y≈0'a (zemin düzleminin içine) fırlatırdı.
+    const floorY = st.mineInside ? MINE.caveFloor : 0;
+    const hoverH = st.mineInside ? MINE.hover : HOVER;
+
     /* --- güvenlik ağı: geçersiz durumda doğuş padına toparla --- */
     if (
       !Number.isFinite(v.px) ||
@@ -199,7 +206,7 @@ export default function Player() {
         v.speed = 0;
         v.bossSpawned = false;
         v.dashBasePitch = v.pitch;
-        v.dashFeetY = Math.max(v.feetY, HOVER * 0.6);
+        v.dashFeetY = Math.max(v.feetY, floorY + hoverH * 0.6);
       }
     }
 
@@ -228,8 +235,6 @@ export default function Player() {
     /* --- durum makinesi --- */
     switch (v.phase) {
       case "idle": {
-        // zemin: yüzeyde 0, mağarada kubbe tabanı
-        const floorY = st.mineInside ? MINE.caveFloor : 0;
         v.feetY = damp(v.feetY, floorY, 10, dt);
         v.pitch = damp(v.pitch, 0, 8, dt);
         v.speed = damp(v.speed, 0, 8, dt);
@@ -245,7 +250,7 @@ export default function Player() {
       case "takeoff": {
         v.t += dt;
         const k = Math.min(v.t / TAKEOFF_T, 1);
-        v.feetY = HOVER * easeOutCubic(k);
+        v.feetY = floorY + hoverH * easeOutCubic(k);
         v.pitch = damp(v.pitch, PITCH_TAKEOFF, 9, dt);
         v.speed = damp(v.speed, 0, 6, dt);
         v.heading = dampAngle(v.heading, moveHeading, 7, dt);
@@ -260,7 +265,7 @@ export default function Player() {
       case "cruise": {
         v.bobT += dt * 4.2;
         const bob = Math.sin(v.bobT) * 0.16;
-        v.feetY = damp(v.feetY, HOVER + bob, 3.2, dt);
+        v.feetY = damp(v.feetY, floorY + hoverH + bob, 3.2, dt);
         v.speed = damp(v.speed, CRUISE_SPEED * magF, 7, dt);
         v.pitch = damp(v.pitch, PITCH_CRUISE, 5, dt);
         const prevHeading = v.heading;
@@ -284,7 +289,6 @@ export default function Player() {
         v.bank = damp(v.bank, Math.sin(t * 2.6) * 0.1, 3, dt);
         v.px += Math.sin(v.heading) * v.speed * dt;
         v.pz += Math.cos(v.heading) * v.speed * dt;
-        const floorY = st.mineInside ? MINE.caveFloor : 0;
         if (v.feetY <= floorY) {
           v.feetY = floorY;
           v.phase = "land";
@@ -340,7 +344,7 @@ export default function Player() {
             const dzz = Math.cos(v.heading);
             v.px = clamp(v.px + dxx * 40, -BOUND_X, BOUND_X);
             v.pz = clamp(v.pz + dzz * 40, -BOUND_Z, BOUND_Z);
-            v.feetY = Math.max(v.feetY, HOVER);
+            v.feetY = Math.max(v.feetY, floorY + hoverH);
             v.phase = "glide";
             v.vy = 0;
             v.bossSpawned = false;
@@ -375,14 +379,18 @@ export default function Player() {
     // yüzeyde zemin y=0, mağarada kubbe tabanı. Karakterin ayağı
     // her koşulda bu seviyenin üstünde kalır; aşağı sızarsa anında
     // zemine oturtulur ve iniş fazına alınır.
-    const solidFloor = st.mineInside ? MINE.caveFloor : 0;
-    if (v.feetY < solidFloor) {
-      v.feetY = solidFloor;
+    if (v.feetY < floorY) {
+      v.feetY = floorY;
       v.vy = 0;
       if (v.phase === "glide" || v.phase === "cruise") {
         v.phase = "land";
         v.t = 0;
       }
+    }
+    // mağarada yükselme kilidi: zıplama/yükselme yok, alçak süzülme
+    if (st.mineInside && v.feetY > floorY + MINE.hoverMax) {
+      v.feetY = floorY + MINE.hoverMax;
+      v.vy = Math.min(v.vy, 0);
     }
 
     /* --- gövde yerleşimi --- */

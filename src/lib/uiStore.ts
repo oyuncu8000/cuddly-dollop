@@ -17,6 +17,8 @@ type DashInfo = {
   heading: number;
 };
 
+export type Quality = "low" | "medium" | "high";
+
 type UIState = {
   isTouch: boolean;
   hasFlown: boolean;
@@ -36,7 +38,23 @@ type UIState = {
   mineFlash: 0 | 1 | 2; // 0: yok, 1: karartma, 2: aydınlanma
   diamondGain: number; // son elmas puanı zaman damgası (HUD bildirimi)
 
-  patch: (p: Partial<Pick<UIState, "isTouch" | "hasFlown" | "username">>) => void;
+  // oyun menüsü + grafik
+  menuOpen: boolean;
+  menuPanel: "main" | "graphics";
+  quality: Quality;
+
+  patch: (
+    p: Partial<
+      Pick<
+        UIState,
+        | "isTouch"
+        | "hasFlown"
+        | "username"
+        | "menuOpen"
+        | "menuPanel"
+      >
+    >
+  ) => void;
   setCoins: (c: number) => void;
   setLeaderboard: (rows: ScoreRow[]) => void;
   collectBox: () => number; // coin miktarını döndürür
@@ -44,7 +62,14 @@ type UIState = {
   setMineInside: (v: boolean) => void;
   setMineFlash: (v: 0 | 1 | 2) => void;
   addDiamondPoints: () => number; // elmas taşıyan NPC'den +15 puan
+  setQuality: (q: Quality) => void;
 };
+
+function initialQuality(): Quality {
+  if (typeof window === "undefined") return "high";
+  const q = localStorage.getItem("nbb_quality");
+  return q === "low" || q === "medium" ? q : "high";
+}
 
 export const useUI = create<UIState>((set, get) => ({
   isTouch: false,
@@ -64,6 +89,10 @@ export const useUI = create<UIState>((set, get) => ({
   mineFlash: 0,
   diamondGain: 0,
 
+  menuOpen: false,
+  menuPanel: "main",
+  quality: initialQuality(),
+
   patch: (p) => set(p),
 
   setCoins: (c) => set({ coins: c }),
@@ -73,6 +102,15 @@ export const useUI = create<UIState>((set, get) => ({
   setMineInside: (v) => set({ mineInside: v }),
 
   setMineFlash: (v) => set({ mineFlash: v }),
+
+  setQuality: (q) => {
+    set({ quality: q });
+    try {
+      localStorage.setItem("nbb_quality", q);
+    } catch {
+      /* yoksay */
+    }
+  },
 
   addDiamondPoints: () => {
     const coins = get().coins + 15;

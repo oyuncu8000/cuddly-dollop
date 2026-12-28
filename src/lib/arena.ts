@@ -26,13 +26,13 @@ const ODZ = MZ / Math.hypot(MX, MZ);
 const CAVE_FLOOR = -38;
 
 export const MINE = {
-  // maden adası (magical_abandoned_mine.glb — aynı yerde, aynı görünümde kalır)
-  // ve yer altı mağara merkezi
+  // yer altı mağara merkezi (magical_abandoned_mine.glb artık YALNIZCA
+  // yer altında dekor olarak var; ana dünyada yalnızca portal görünür)
   x: MX,
   z: MZ,
-  rotY: Math.atan2(-MX, -MZ), // yüzü arena merkezine baksın
-  // giriş portalı (mana_fantasy_teamed_portal.glb): adanın önünde, arena
-  // merkezine bakan kapı — oyuncu buradan yer altına iner
+  rotY: Math.atan2(-MX, -MZ), // dekorun yüzü arena merkezine baksın
+  // giriş portalı (mana_fantasy_teamed_portal.glb): arena merkezine bakan
+  // kapı — oyuncu içinden geçince yer altı madenine ışınlanır
   portal: {
     x: MX - ODX * 5.6,
     z: MZ - ODZ * 5.6,
@@ -43,7 +43,10 @@ export const MINE = {
   caveFloor: CAVE_FLOOR,
   caveRadius: 26, // kubbe yarıçapı
   playRadius: 20, // oyuncunun yer altında oynayabileceği yarıçap
-  // mağara içindeki çıkış portalı
+  // madende alçak süzülme: zıplama/yükselme yok, hover kilidi
+  hover: 1.15, // mağarada süzülme yüksekliği (tabana göre)
+  hoverMax: 2.0, // kesin üst sınır — uçulamaz
+  // mağara içindeki çıkış portalı — normal dünyaya dönüş SADECE buradan
   exit: { x: MX + ODX * 15, z: MZ + ODZ * 15 },
   // yüzeyde ışınlanınca çıkılan nokta (yeniden tetiklemesin diye girişin dışında)
   exitOut: { x: MX + ODX * 7, z: MZ + ODZ * 7 },

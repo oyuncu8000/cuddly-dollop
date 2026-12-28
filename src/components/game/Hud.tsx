@@ -67,12 +67,13 @@ export default function Hud() {
           <span>
             <b>JOYSTICK</b> UÇUŞ · <b>SAĞ TARAF</b> KAMERA ·{" "}
             <b>ÇİFT DOKUN</b> PATRON DASH · <b>ELMASLI NPC'YE ÇİFT DOKUN</b>{" "}
-            +15
+            +15 · <b>GERİ TUŞU</b> MENÜ
           </span>
         ) : (
           <span>
             <b>WASD</b> UÇUŞ · <b>SÜRÜKLE</b> KAMERA · <b>X</b> PATRON DASH ·{" "}
-            <b>KUTUYA TIKLA</b> +10 COIN · <b>SAĞ TIK NPC</b> +15 💎
+            <b>KUTUYA TIKLA</b> +10 COIN · <b>SAĞ TIK NPC</b> +15 💎 ·{" "}
+            <b>ESC</b> MENÜ
           </span>
         )}
       </div>

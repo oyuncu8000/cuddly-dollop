@@ -120,12 +120,33 @@ export default function NPCs() {
   const normRef = useRef({ s: 1, yawOff: 0 });
   const diamRef = useRef<{ s: number; obj: THREE.Group | null }>({ s: 1, obj: null });
   const lastTap = useRef<Map<string, number>>(new Map());
+  const npcLights = useRef<(THREE.PointLight | null)[]>([]);
 
   useEffect(() => {
     if (lite) return;
     let alive = true;
     loadGltfCached(MODEL_URLS.npc)
-      .then((g) => alive && setGltf(g))
+      .then((g) => {
+        if (!alive) return;
+        // NPC'ler karanlık kalmasın: dokuyu emissive bağla (kendinden
+        // aydınlık, sahnenin geri kalanıyla aynı neon-PBR stili) ve
+        // PBR görünümü için pürüzsüzlük ver
+        boostMaterials(g.scene, 0.85);
+        g.scene.traverse((c) => {
+          const m = (c as THREE.Mesh).material as
+            | THREE.Material
+            | THREE.Material[]
+            | undefined;
+          if (!m) return;
+          (Array.isArray(m) ? m : [m]).forEach((mm) => {
+            const std = mm as THREE.MeshStandardMaterial;
+            std.roughness = Math.min(std.roughness, 0.55);
+            std.envMapIntensity = 1.1;
+            std.needsUpdate = true;
+          });
+        });
+        setGltf(g);
+      })
       .catch((e) => console.error("npc modeli", e));
     loadGltfCached(MODEL_URLS.diamond)
       .then((g) => {
@@ -474,6 +495,19 @@ export default function NPCs() {
       }
       void tmp;
     });
+
+    /* --- NPC aydınlatma havuzu: ışıklar hep mounted (sahnedeki ışık
+       sayısı sabit kalır, spawn'da shader yeniden derlemesi olmaz) --- */
+    npcLights.current.forEach((l, i) => {
+      if (!l) return;
+      const n = npcs[i];
+      if (!n) {
+        l.intensity = 0;
+        return;
+      }
+      l.position.set(n.x, n.alt + 1.7, n.z);
+      l.intensity = 14 + Math.sin(t * 3 + i * 2) * 3;
+    });
   });
 
   function pickTarget(
@@ -488,6 +522,8 @@ export default function NPCs() {
     n.wait = 0;
   }
 
+  const NPC_LIGHT_COLORS = ["#9fdcff", "#ff9fe0", "#b39aff", "#9fdcff"];
+
   return (
     <group>
       {npcs.map((n) => (
@@ -496,6 +532,19 @@ export default function NPCs() {
           object={n.root}
           onPointerDown={(e: ThreeEvent<PointerEvent>) => onNpcPointerDown(n, e)}
           onContextMenu={(e: ThreeEvent<MouseEvent>) => onNpcContextMenu(n, e)}
+        />
+      ))}
+      {/* NPC başına takip eden yumuşak ışık — karanlık görünmeyi önler */}
+      {[0, 1, 2, 3].map((i) => (
+        <pointLight
+          key={`nl${i}`}
+          ref={(l) => {
+            npcLights.current[i] = l;
+          }}
+          color={NPC_LIGHT_COLORS[i]}
+          intensity={0}
+          distance={9}
+          decay={2}
         />
       ))}
     </group>

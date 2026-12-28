@@ -30,9 +30,25 @@ export default function InputLayer({
       if (!st().isTouch) st().patch({ isTouch: true });
     };
 
+    // --- Menü yardımcıları (ESC / mobil geri tuşu) ---
+    const openMenu = () =>
+      st().patch({ menuOpen: true, menuPanel: "main" });
+    const menuBack = () => {
+      const s = st();
+      if (s.menuPanel === "graphics") s.patch({ menuPanel: "main" });
+      else s.patch({ menuOpen: false });
+    };
+
     // --- Klavye ---
     const kd = (e: KeyboardEvent) => {
       if (MOVE_KEYS.has(e.code)) e.preventDefault();
+      if (e.code === "Escape" && !e.repeat) {
+        // ESC: menü kapalıysa aç, açıksa (grafik panelindeyse ana panele) kapat
+        if (!st().menuOpen) openMenu();
+        else menuBack();
+        return;
+      }
+      if (st().menuOpen) return; // menü açıkken oyun girdisi alma
       input.keys.add(e.code);
       updateAxes();
       if (e.code === "KeyX" && !e.repeat) {
@@ -61,6 +77,25 @@ export default function InputLayer({
     ) {
       markTouch();
     }
+
+    // --- Mobil geri tuşu (uygulama kapatma tuşu) → menü ---
+    // Geri basılışında sayfadan ayrılmak yerine menü açılır; her
+    // popstate'ten sonra yeniden state push'lanır.
+    try {
+      history.pushState({ nbb: "game" }, "");
+    } catch {
+      /* yoksay */
+    }
+    const onPop = () => {
+      if (!st().menuOpen) openMenu();
+      else menuBack();
+      try {
+        history.pushState({ nbb: "game" }, "");
+      } catch {
+        /* yoksay */
+      }
+    };
+    window.addEventListener("popstate", onPop);
 
     // --- Kamera sürükleme + çift dokunuş ---
     const el = captureRef.current;
@@ -132,6 +167,7 @@ export default function InputLayer({
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
       window.removeEventListener("touchstart", markTouch);
+      window.removeEventListener("popstate", onPop);
       el?.removeEventListener("pointerdown", pd);
       el?.removeEventListener("pointermove", pm);
       el?.removeEventListener("pointerup", pu);
