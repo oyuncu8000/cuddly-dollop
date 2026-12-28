@@ -462,3 +462,78 @@ body {
     padding: 3px 4px;
   }
 }
+
+/* ---------- elmas puan bildirimi ---------- */
+.gain-toast {
+  position: fixed;
+  top: 17%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #7df3ff;
+  text-shadow:
+    0 0 14px rgba(80, 235, 255, 0.8),
+    0 0 34px rgba(255, 79, 224, 0.5);
+  animation: gainPop 1.7s ease-out forwards;
+}
+
+.gain-toast .gt-diamond {
+  display: inline-block;
+  font-size: 30px;
+  margin-right: 6px;
+  filter: drop-shadow(0 0 10px rgba(80, 235, 255, 0.9));
+  animation: diamondSpin 1.7s ease-in-out;
+}
+
+@keyframes gainPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 22px) scale(0.7);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.12);
+  }
+  30% {
+    transform: translate(-50%, 0) scale(1);
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -38px) scale(1);
+  }
+}
+
+@keyframes diamondSpin {
+  0% {
+    transform: rotateY(0deg) scale(0.4);
+  }
+  40% {
+    transform: rotateY(360deg) scale(1.25);
+  }
+  100% {
+    transform: rotateY(720deg) scale(1);
+  }
+}
+
+/* ---------- maden ışınlanma karartması ---------- */
+.mine-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: #02000a;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.mine-fade.on {
+  opacity: 1;
+}

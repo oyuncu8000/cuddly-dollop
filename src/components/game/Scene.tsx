@@ -6,8 +6,10 @@ import Buildings from "./Buildings";
 import NPCs from "./NPCs";
 import Player from "./Player";
 import BossDash from "./BossDash";
+import Mine from "./Mine";
 import Effects from "./Effects";
 import { Sparkles } from "@react-three/drei";
+import { useUI } from "@/lib/uiStore";
 
 // dev/test paramları:
 //   ?min=1       → starry world modeli yok (hafif sahne)
@@ -22,11 +24,19 @@ const MIN = p.has("min");
 const WORLDONLY = p.has("worldonly");
 
 export default function Scene() {
+  const mineInside = useUI((s) => s.mineInside);
   return (
     <>
-      {/* Sis + arka plan (starry night kubbesi fog'suz render edilir) */}
-      <color attach="background" args={["#02000a"]} />
-      <fogExp2 attach="fog" args={["#0a0524", 0.009]} />
+      {/* Sis + arka plan (starry night kubbesi fog'suz render edilir).
+          Yer altındayken sis yoğunlaşır: mağara atmosferi. */}
+      <color
+        attach="background"
+        args={[mineInside ? "#030109" : "#02000a"]}
+      />
+      <fogExp2
+        attach="fog"
+        args={[mineInside ? "#060211" : "#0a0524", mineInside ? 0.02 : 0.009]}
+      />
 
       {/* süzülen neon parçacıklar */}
       <Sparkles
@@ -53,6 +63,7 @@ export default function Scene() {
         <>
           <Rocks />
           <Buildings />
+          <Mine />
           {!MIN && <NPCs />}
           <Player />
           <BossDash />

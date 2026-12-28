@@ -10,6 +10,7 @@ import {
   ARENA_START_W,
   ARENA_START_D,
   boundsFor,
+  MINE,
 } from "@/lib/arena";
 import { useUI } from "@/lib/uiStore";
 import { playerState, pointerTravel, buildingList } from "@/lib/gameState";
@@ -92,6 +93,7 @@ function findSpot(
     const x = (rng() * 2 - 1) * (bx - 12);
     const z = (rng() * 2 - 1) * (bz - 10);
     if (Math.hypot(x, z) < 18) continue; // doğuş padı boş kalsın
+    if (Math.hypot(x - MINE.x, z - MINE.z) < 17) continue; // maden girişi boş kalsın
     if (existing.some((b) => Math.hypot(b.x - x, b.z - z) < 22)) continue;
     if (ring && Math.abs(x) < ring.bx - 10 && Math.abs(z) < ring.bz - 8)
       continue; // sadece genişleyen halkaya

@@ -31,11 +31,19 @@ type UIState = {
 
   dash: DashInfo;
 
+  // maden biyomu
+  mineInside: boolean;
+  mineFlash: 0 | 1 | 2; // 0: yok, 1: karartma, 2: aydınlanma
+  diamondGain: number; // son elmas puanı zaman damgası (HUD bildirimi)
+
   patch: (p: Partial<Pick<UIState, "isTouch" | "hasFlown" | "username">>) => void;
   setCoins: (c: number) => void;
   setLeaderboard: (rows: ScoreRow[]) => void;
   collectBox: () => number; // coin miktarını döndürür
   startDash: (ox: number, oy: number, oz: number, heading: number) => void;
+  setMineInside: (v: boolean) => void;
+  setMineFlash: (v: 0 | 1 | 2) => void;
+  addDiamondPoints: () => number; // elmas taşıyan NPC'den +15 puan
 };
 
 export const useUI = create<UIState>((set, get) => ({
@@ -52,11 +60,25 @@ export const useUI = create<UIState>((set, get) => ({
 
   dash: { active: false, id: 0, ox: 0, oy: 0, oz: 0, heading: 0 },
 
+  mineInside: false,
+  mineFlash: 0,
+  diamondGain: 0,
+
   patch: (p) => set(p),
 
   setCoins: (c) => set({ coins: c }),
 
   setLeaderboard: (rows) => set({ leaderboard: rows }),
+
+  setMineInside: (v) => set({ mineInside: v }),
+
+  setMineFlash: (v) => set({ mineFlash: v }),
+
+  addDiamondPoints: () => {
+    const coins = get().coins + 15;
+    set({ coins, diamondGain: Date.now() });
+    return coins;
+  },
 
   collectBox: () => {
     const s = get();

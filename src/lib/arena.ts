@@ -17,6 +17,38 @@ export function boundsFor(w: number, d: number) {
 // starry_night.glb arazi yamaları ±24 birim kaplar (Plane_1 grubu)
 export const WORLD_TERRAIN_SPAN = 48;
 
+/* ---------- Maden biyomu (yer altı) ---------- */
+const MX = 26;
+const MZ = -12;
+// girişten arena merkezine ters yön (mağara çıkışı / dışarı çıkış için)
+const ODX = MX / Math.hypot(MX, MZ);
+const ODZ = MZ / Math.hypot(MX, MZ);
+const CAVE_FLOOR = -38;
+
+export const MINE = {
+  // yüzey girişi (magical_abandoned_mine.glb burada durur)
+  x: MX,
+  z: MZ,
+  rotY: Math.atan2(-MX, -MZ), // yüzü arena merkezine baksın
+  enterR: 3.6, // girişe bu kadar yaklaşınca yer altına inilir
+  // yer altı mağara
+  caveFloor: CAVE_FLOOR,
+  caveRadius: 26, // kubbe yarıçapı
+  playRadius: 20, // oyuncunun yer altında oynayabileceği yarıçap
+  // mağara içindeki çıkış portalı
+  exit: { x: MX + ODX * 15, z: MZ + ODZ * 15 },
+  // yüzeyde ışınlanınca çıkılan nokta (yeniden tetiklemesin diye girişin dışında)
+  exitOut: { x: MX + ODX * 6, z: MZ + ODZ * 6 },
+  // NPC'lerin madencilik yaptığı damar noktaları (mağara merkezine göre)
+  workSpots: [0.5, 1.75, 3.0, 4.25, 5.5].map((a) => ({
+    x: MX + Math.sin(a) * 7.5,
+    z: MZ + Math.cos(a) * 7.5,
+  })),
+} as const;
+
+// NPC maden döngüsü
+export const MINE_WORK_TIME = 55; // madende bekleme (saniye)
+
 // Uzak model URL'leri — zip'e gömülmez, ilk girişte indirilip
 // IndexedDB'ye kaydedilir (bir kez indirilir, sonra önbellekten).
 export const MODEL_URLS = {
@@ -26,6 +58,8 @@ export const MODEL_URLS = {
   boss: "https://fs.lellm.one/dimension_raid_boss_phase_2_summoners_war.glb",
   npc: "https://fs.lellm.one/cyberpunk_character.glb",
   world: "https://fs.lellm.one/starry_night.glb",
+  mine: "https://fs.lellm.one/magical_abandoned_mine.glb",
+  diamond: "https://fs.lellm.one/diamond.glb",
 } as const;
 
 export const PRELOAD_LIST: { url: string; label: string }[] = [
@@ -35,4 +69,6 @@ export const PRELOAD_LIST: { url: string; label: string }[] = [
   { url: MODEL_URLS.cube, label: "Şans Kutuları" },
   { url: MODEL_URLS.boss, label: "Boyut Patronu" },
   { url: MODEL_URLS.npc, label: "Siberpunk Kaşifler" },
+  { url: MODEL_URLS.mine, label: "Terkedilmiş Maden" },
+  { url: MODEL_URLS.diamond, label: "Elmas" },
 ];

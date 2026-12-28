@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { loadGltfCached, type GLTFResultLike } from "@/lib/assetCache";
-import { MODEL_URLS, WORLD_TERRAIN_SPAN } from "@/lib/arena";
+import { MODEL_URLS } from "@/lib/arena";
 import { useUI } from "@/lib/uiStore";
 
 const SKY_SCALE = 2.6; // gökyüzü kubbesi sabit: r ≈ 90.65 * 2.6 ≈ 236
@@ -79,15 +79,103 @@ const PYLON_ANCHORS: { fx: number; fz: number; c: string; l: string }[] = [
   { fx: 1, fz: 0, c: "#9a4dff", l: "#a86bff" },
 ];
 
+/* ---------- prosedürel neon zemin dokusu ---------- */
+// Kesintisiz ızgara: GLB arazi yamalarının yırtık/bozuk görünümü yerine
+// dikişsiz, arenayla birlikte büyüyen tek bir zemin.
+function makeGroundTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!;
+
+  // taban: koyu mor-lacivert degrade
+  const base = g.createLinearGradient(0, 0, 0, 512);
+  base.addColorStop(0, "#0d0b1e");
+  base.addColorStop(1, "#07060f");
+  g.fillStyle = base;
+  g.fillRect(0, 0, 512, 512);
+
+  // ince alt ızgara
+  g.strokeStyle = "rgba(122, 82, 255, 0.10)";
+  g.lineWidth = 1;
+  for (let i = 0; i <= 512; i += 32) {
+    g.beginPath();
+    g.moveTo(i + 0.5, 0);
+    g.lineTo(i + 0.5, 512);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, i + 0.5);
+    g.lineTo(512, i + 0.5);
+    g.stroke();
+  }
+
+  // ana neon ızgara çizgileri
+  g.strokeStyle = "rgba(64, 236, 255, 0.20)";
+  g.lineWidth = 2;
+  for (let i = 0; i <= 512; i += 128) {
+    g.beginPath();
+    g.moveTo(i + 1, 0);
+    g.lineTo(i + 1, 512);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, i + 1);
+    g.lineTo(512, i + 1);
+    g.stroke();
+  }
+
+  // kesişimlerde parlayan noktalar
+  for (let x = 0; x <= 512; x += 128) {
+    for (let y = 0; y <= 512; y += 128) {
+      const dot = g.createRadialGradient(x, y, 0, x, y, 7);
+      dot.addColorStop(0, "rgba(255, 79, 224, 0.55)");
+      dot.addColorStop(1, "rgba(255, 79, 224, 0)");
+      g.fillStyle = dot;
+      g.fillRect(x - 7, y - 7, 14, 14);
+    }
+  }
+
+  // hafif gölgeli lekeler (düz ama boş durmayan bir doku hissi)
+  for (let i = 0; i < 26; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 24 + Math.random() * 60;
+    const spot = g.createRadialGradient(x, y, 0, x, y, r);
+    spot.addColorStop(0, "rgba(20, 16, 48, 0.35)");
+    spot.addColorStop(1, "rgba(20, 16, 48, 0)");
+    g.fillStyle = spot;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/* ---------- merkez yumuşak parıltı dokusu ---------- */
+function makeGlowTexture(color: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(128, 128, 8, 128, 128, 126);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export default function World() {
   const gltfRef = useRef<GLTFResultLike | null>(null);
   const [sceneObj, setSceneObj] = React.useState<THREE.Group | null>(null);
 
-  const groundGroupRef = useRef<THREE.Group>(null!);
+  const groundRef = useRef<THREE.Mesh>(null!);
+  const glowRef = useRef<THREE.Mesh>(null!);
   const skyGroupRef = useRef<THREE.Group>(null!);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const cur = useRef({ w: useUI.getState().arenaW, d: useUI.getState().arenaD });
-  const groundTop = useRef<number | null>(null);
 
   const pylonsRef = useRef<(THREE.Group | null)[]>([]);
   const frameNorth = useRef<THREE.Mesh>(null!);
@@ -95,7 +183,14 @@ export default function World() {
   const frameWest = useRef<THREE.Mesh>(null!);
   const frameEast = useRef<THREE.Mesh>(null!);
 
-  // starry_night.glb — zemin + gökyüzü (bir kez indirilir, sonra önbellek)
+  const groundTex = useRef<THREE.CanvasTexture | null>(null);
+  const glowTex = useRef<THREE.CanvasTexture | null>(null);
+  if (typeof window !== "undefined" && !groundTex.current) {
+    groundTex.current = makeGroundTexture();
+    glowTex.current = makeGlowTexture("rgba(70, 225, 255, 0.34)");
+  }
+
+  // starry_night.glb — sadece gökyüzü kubbesi (zemin artık prosedürel)
   useEffect(() => {
     if (MINWORLD) return;
     let alive = true;
@@ -121,8 +216,6 @@ export default function World() {
     if (mixer) mixer.clipAction(gltf.animations[0]).play();
     mixerRef.current = mixer;
 
-    // dünya malzemelerini kendi dokusuyla kendinden aydınlık yap (neon stil):
-    // baseColor haritasını emissiveMap olarak da bağla
     const boost = (o: THREE.Object3D | null) => {
       if (!o) return;
       o.traverse((c) => {
@@ -144,11 +237,8 @@ export default function World() {
       });
     };
 
-    // gök malzemeleri: fog kapalı + kendinden aydınlık (aşağıda toplanıyor)
-
-    // arazi grubunu ayır: zemin büyüdükçe sadece bu ölçeklenir
-    // (GLTFLoader isimlerdeki noktaları temizler: Plane.001_0 -> Plane001_0)
-    // düğümler 3 katman derinde: scene > Sketchfab_model > root > GLTF_SceneRootNode > ...
+    // sadece gökyüzü katmanları alınır; arazi yamaları (Plane_1, Plane001)
+    // ve ölü silindirler tamamen atılır — zemin artık prosedürel
     const findLoose = (prefix: string) => {
       const hits: THREE.Object3D[] = [];
       sceneObj.traverse((c) => {
@@ -157,40 +247,22 @@ export default function World() {
       });
       return hits[0] || null;
     };
-    const groundObj = findLoose("Plane_1");
-    const baseObj = findLoose("Plane001");
     const skyObjs = (["Sphere_2", "Sphere001", "Cube_6", "Cube6"] as string[])
       .map((p) => findLoose(p))
       .filter(Boolean) as THREE.Object3D[];
 
-    if (groundObj) {
-      (groundObj.parent || sceneObj).remove(groundObj);
-      groundGroupRef.current.add(groundObj);
-      // arazi üst yüzey yüksekliğini bir kez ölç
-      const box = new THREE.Box3().setFromObject(groundObj);
-      groundTop.current = box.max.y;
-      boost(groundObj);
-    }
-    if (baseObj) {
-      (baseObj.parent || sceneObj).remove(baseObj);
-      groundGroupRef.current.add(baseObj);
-      boost(baseObj);
-    }
     skyObjs.forEach((o) => {
       (o.parent || sceneObj).remove(o);
       skyGroupRef.current.add(o);
       boost(o);
     });
-    // kalanlar (ölü silindirler vb.) gizli
     sceneObj.visible = false;
 
     // dev hata ayıklama kancası
     (window as unknown as { __world: object }).__world = {
-      groundChildren: groundGroupRef.current.children.length,
       skyChildren: skyGroupRef.current.children.length,
-      groundTop: groundTop.current,
-      groundName: groundObj?.name,
       skyNames: skyObjs.map((o) => o.name),
+      ground: "procedural",
     };
 
     return () => {
@@ -207,13 +279,24 @@ export default function World() {
     const w = cur.current.w;
     const d = cur.current.d;
 
-    // zemin ölçeği: arena genişliği / arazi açıklığı
-    const s = w / WORLD_TERRAIN_SPAN;
-    if (groundGroupRef.current) {
-      groundGroupRef.current.scale.setScalar(s);
-      if (groundTop.current !== null)
-        groundGroupRef.current.position.y = -groundTop.current * s + 0.22;
+    // zemin: arenanın tamamını kaplayan tek parça (kenar payı ile)
+    const gw = w + 14;
+    const gd = d + 14;
+    if (groundRef.current) {
+      groundRef.current.scale.set(gw, gd, 1);
+      const tex = groundTex.current;
+      if (tex) {
+        const rx = gw / 16;
+        const rz = gd / 16;
+        if (
+          Math.abs(tex.repeat.x - rx) > 0.01 ||
+          Math.abs(tex.repeat.y - rz) > 0.01
+        ) {
+          tex.repeat.set(rx, rz);
+        }
+      }
     }
+    if (glowRef.current) glowRef.current.scale.setScalar(w * 0.16);
     if (skyGroupRef.current) skyGroupRef.current.scale.setScalar(SKY_SCALE);
 
     // direkler ve çerçeve arena sınırını takip etsin
@@ -244,8 +327,33 @@ export default function World() {
 
   return (
     <group>
-      {/* starry night arazisi + gökyüzü */}
-      <group ref={groundGroupRef} />
+      {/* prosedürel neon zemin — dikişsiz, arenayla büyür */}
+      <mesh ref={groundRef} rotation-x={-Math.PI / 2} position-y={0}>
+        <planeGeometry args={[1, 1]} />
+        <meshStandardMaterial
+          map={groundTex.current || undefined}
+          emissiveMap={groundTex.current || undefined}
+          emissive="#cfd8ff"
+          emissiveIntensity={0.5}
+          color="#8e90b8"
+          roughness={0.92}
+          metalness={0.18}
+        />
+      </mesh>
+
+      {/* doğuş padının altındaki yumuşak parıltı */}
+      <mesh ref={glowRef} rotation-x={-Math.PI / 2} position-y={0.015}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={glowTex.current || undefined}
+          transparent
+          opacity={0.55}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* starry night gökyüzü kubbesi */}
       <group ref={skyGroupRef} />
 
       {/* Arena çerçevesi (neon borular) — zeminle birlikte büyür */}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useUI } from "@/lib/uiStore";
 import type { ScoreRow } from "@/lib/scores";
 
@@ -10,6 +11,17 @@ export default function Hud() {
   const coins = useUI((s) => s.coins);
   const leaderboard = useUI((s) => s.leaderboard);
   const boxesCollected = useUI((s) => s.boxesCollected);
+  const mineFlash = useUI((s) => s.mineFlash);
+  const diamondGain = useUI((s) => s.diamondGain);
+
+  // elmas puanı bildirimi (1.7 sn görünür)
+  const [toastAt, setToastAt] = useState(0);
+  useEffect(() => {
+    if (!diamondGain) return;
+    setToastAt(Date.now());
+    const id = window.setTimeout(() => setToastAt(0), 1700);
+    return () => window.clearTimeout(id);
+  }, [diamondGain]);
 
   // kendi satırımızı garanti edip sırala
   const rows: ScoreRow[] = [
@@ -54,15 +66,26 @@ export default function Hud() {
         {isTouch ? (
           <span>
             <b>JOYSTICK</b> UÇUŞ · <b>SAĞ TARAF</b> KAMERA ·{" "}
-            <b>ÇİFT DOKUN</b> PATRON DASH
+            <b>ÇİFT DOKUN</b> PATRON DASH · <b>ELMASLI NPC'YE ÇİFT DOKUN</b>{" "}
+            +15
           </span>
         ) : (
           <span>
             <b>WASD</b> UÇUŞ · <b>SÜRÜKLE</b> KAMERA · <b>X</b> PATRON DASH ·{" "}
-            <b>KUTUYA TIKLA</b> +10 COIN
+            <b>KUTUYA TIKLA</b> +10 COIN · <b>SAĞ TIK NPC</b> +15 💎
           </span>
         )}
       </div>
+
+      {/* elmas puan bildirimi */}
+      {toastAt > 0 && (
+        <div className="gain-toast">
+          <span className="gt-diamond">💎</span> +15 PUAN
+        </div>
+      )}
+
+      {/* maden ışınlanma karartması */}
+      <div className={`mine-fade ${mineFlash === 1 ? "on" : ""}`} />
     </div>
   );
 }

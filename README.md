@@ -5,13 +5,15 @@ Neon tarz, üçüncü şahıs uçuş oyunu (React Three Fiber + Next.js 14).
 ## Özellikler
 
 - **Uçuş mekaniği:** WASD / mobil joystick ile hafifçe havalan, yatay pozisyonla süzülerek uç, bırakınca yavaşça in.
-- **Starry Night dünya:** Zemin + gökyüzü `starry_night.glb` modelinden; zemin büyüdükçe arazi ölçeklenir.
-- **Binalar:** `Asi_archi.glb` — rastgele, aralarında boşluk olacak şekilde yerleşir; zemin büyüdükçe genişleyen halkaya yeni binalar eklenir. Yüksekte uçarken binaların üstünden geçilir, alçakta çarpışma itmesi uygulanır.
+- **Neon zemin:** Zemin artık dikişsiz, prosedürel neon ızgara — arenayla birlikte büyür, bozuk/yırtık görünmez. Gök kubbesi `starry_night.glb` modelinden gelir.
+- **Binalar:** `Asi_archi.glb` — rastgele, aralarında boşluk olacak şekilde yerleşir; zemin büyüdükçe genişleyen halkaya yeni binalar eklenir. Çarpışma itmesi yoktur: karakter binaların içine serbestçe uçabilir.
 - **Şans kutuları:** `Neon Equation Cube.glb` — her 50 saniyede bir gökten bir binaya düşer, çatıda kısa süre bekleyip binanın dibinde süzülerek bekler. Bina başına en fazla 2 kutu (fazlası otomatik silinir).
 - **Coin & Skor tablosu:** Kutuya yaklaşıp tıkla → açılma efekti + ses → her zaman +10 coin. Skor tablosu ekranın solunda; kullanıcı adı + coin.
 - **Kullanıcı adı:** İlk girişte sorulur; localStorage + Vercel Postgres uyumlu SQL'e kaydedilir (`sql/schema.sql`, `/api/scores`).
 - **Patron dash:** `X` (mobil: ekrana çift dokun) → karakter takla atır, önünde `dimension_raid_boss` belirir, parçacık iziyle ileri fırlar, patlama efekti + ses; karakter patlama noktasına ışınlanır. Patlama kimseye zarar vermez.
-- **NPC'ler:** `cyberpunk_character.glb` — uçarak rastgele dolaşır, oyuncuya asla yaklaşmaz/temas etmez. Zemin büyüdükçe 1 → 2 → 3, zemin tamamen büyüyünce 4.
+- **NPC'ler:** `cyberpunk_character.glb` — oyuncuyla aynı yükseklikte (yaklaşık 2.7 birim) uçar; NPC'ler birbirine ve oyuncuya asla temas etmez. Zemin büyüdükçe 1 → 2 → 3, zemin tamamen büyüyünce 4.
+- **Maden biyomu (yer altı):** Yüzeyde `magical_abandoned_mine.glb` girişi bulunur. Girişe yaklaşınca ekran kararıp yer altı mağara biyomuna inilir (kristal damarlar, sarkıtlar, terk edilmiş maden dekoru). Mağaradaki **ÇIKIŞ** portalından yüzeye dönülür.
+- **NPC maden döngüsü:** NPC'ler ara ara maden girişine uçar, yer altına inip bir kristal damarda **55 saniye** çalışır. Dönmeye karar verdiklerinde kafalarının üstünde parlayan `diamond.glb` belirir — bu NPC'nin elmas taşıdığı anlamına gelir. Elmaslı NPC'ye **sağ tık** (mobil: NPC'ye **çift dokun**) → **+15 puan**.
 
 ## Modeller (zip'e gömülü DEĞİL)
 

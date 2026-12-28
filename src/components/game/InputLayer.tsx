@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { input, updateAxes } from "@/lib/input";
 import { useUI } from "@/lib/uiStore";
-import { dashRequest, pointerTravel } from "@/lib/gameState";
+import { dashRequest, pointerTravel, npcTapLock } from "@/lib/gameState";
 import { ensureAudio } from "@/lib/sfx";
 
 const MOVE_KEYS = new Set([
@@ -77,12 +77,18 @@ export default function InputLayer({
       ly = e.clientY;
       pointerTravel.last = 0;
       const nowT = performance.now();
+      // NPC'ye başlayan dokunuşlar elmas toplama içindir — dash tetiklemez
+      const npcLocked = nowT < npcTapLock.until;
       // çift dokunuş / çift tıklama → takla dash
-      if (nowT - lastDownT < 350 && e.pointerType !== "mouse") {
+      if (!npcLocked && nowT - lastDownT < 350 && e.pointerType !== "mouse") {
         dashRequest.queued = true;
       }
       // farede de çift tık çalışsın (aynı eşiği kullan)
-      if (e.pointerType === "mouse" && nowT - lastDownT < 350) {
+      if (
+        !npcLocked &&
+        e.pointerType === "mouse" &&
+        nowT - lastDownT < 350
+      ) {
         dashRequest.queued = true;
       }
       lastDownT = nowT;

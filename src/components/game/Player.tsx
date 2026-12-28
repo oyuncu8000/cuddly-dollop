@@ -5,14 +5,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { input } from "@/lib/input";
 import { useUI } from "@/lib/uiStore";
-import { boundsFor } from "@/lib/arena";
+import { boundsFor, MINE } from "@/lib/arena";
 import { loadGltfCached, type GLTFResultLike } from "@/lib/assetCache";
 import { MODEL_URLS } from "@/lib/arena";
 import {
   playerState,
   teleportRequest,
   dashRequest,
-  buildingList,
 } from "@/lib/gameState";
 import { sfxWhoosh } from "@/lib/sfx";
 
@@ -176,10 +175,10 @@ export default function Player() {
       v.snapCam = true;
     }
 
-    /* --- dash talebi (X tuşu / çift dokunuş) --- */
+    /* --- dash talebi (X tuşu / çift dokunuş) — madende kapalı --- */
     if (dashRequest.queued) {
       dashRequest.queued = false;
-      if (v.phase !== "dash" && rig) {
+      if (v.phase !== "dash" && rig && !st.mineInside) {
         v.phase = "dash";
         v.t = 0;
         v.speed = 0;
@@ -214,7 +213,9 @@ export default function Player() {
     /* --- durum makinesi --- */
     switch (v.phase) {
       case "idle": {
-        v.feetY = damp(v.feetY, 0, 10, dt);
+        // zemin: yüzeyde 0, mağarada kubbe tabanı
+        const floorY = st.mineInside ? MINE.caveFloor : 0;
+        v.feetY = damp(v.feetY, floorY, 10, dt);
         v.pitch = damp(v.pitch, 0, 8, dt);
         v.speed = damp(v.speed, 0, 8, dt);
         v.bank = damp(v.bank, 0, 6, dt);
@@ -268,8 +269,9 @@ export default function Player() {
         v.bank = damp(v.bank, Math.sin(t * 2.6) * 0.1, 3, dt);
         v.px += Math.sin(v.heading) * v.speed * dt;
         v.pz += Math.cos(v.heading) * v.speed * dt;
-        if (v.feetY <= 0) {
-          v.feetY = 0;
+        const floorY = st.mineInside ? MINE.caveFloor : 0;
+        if (v.feetY <= floorY) {
+          v.feetY = floorY;
           v.phase = "land";
           v.t = 0;
         } else if (active) {
@@ -338,27 +340,21 @@ export default function Player() {
       }
     }
 
-    /* --- bina çarpışması: yumuşak dışa itme (yüksekte uçarken geçer) --- */
-    const items = buildingList.items;
-    for (let i = 0; i < items.length; i++) {
-      if (v.feetY > 12.5) break; // bina yüksekliği (11.8) üstünde serbest uçuş
-      const b = items[i];
-      const dx = v.px - b.x;
-      const dz = v.pz - b.z;
-      const d = Math.hypot(dx, dz);
-      const minD = b.r + 0.9;
-      if (d < minD && d > 0.001) {
-        const push = (minD - d) / d;
-        v.px += dx * push;
-        v.pz += dz * push;
-        // hızını duvara gömme: hafif sönümle
-        v.speed = damp(v.speed, v.speed * 0.4, 6, dt);
+    /* --- arena sınırı / maden kubbesi sınırı --- */
+    if (st.mineInside) {
+      // yer altı: mağara duvarları yuvarlak sınır
+      const cdx = v.px - MINE.x;
+      const cdz = v.pz - MINE.z;
+      const cd = Math.hypot(cdx, cdz);
+      const maxR = MINE.playRadius;
+      if (cd > maxR) {
+        v.px = MINE.x + (cdx / cd) * maxR;
+        v.pz = MINE.z + (cdz / cd) * maxR;
       }
+    } else {
+      v.px = clamp(v.px, -BOUND_X, BOUND_X);
+      v.pz = clamp(v.pz, -BOUND_Z, BOUND_Z);
     }
-
-    /* --- arena sınırı --- */
-    v.px = clamp(v.px, -BOUND_X, BOUND_X);
-    v.pz = clamp(v.pz, -BOUND_Z, BOUND_Z);
 
     /* --- gövde yerleşimi --- */
     root.current.position.set(v.px, v.feetY, v.pz);
@@ -366,21 +362,26 @@ export default function Player() {
     pivot.current.rotation.x = v.pitch;
     pivot.current.rotation.z = -v.bank;
 
-    /* --- iletişim gölgesi --- */
+    /* --- iletişim gölgesi (yer altında gizli) --- */
     const sh = shadow.current;
-    sh.position.set(v.px, 0.03, v.pz);
-    const sc = clamp(1.7 - v.feetY * 0.12, 0.55, 1.7);
-    sh.scale.setScalar(sc);
-    (sh.material as THREE.MeshBasicMaterial).opacity = clamp(
-      0.55 - v.feetY * 0.075,
-      0.05,
-      0.55
-    );
+    const shVisible = !st.mineInside && v.feetY > -1.5;
+    sh.visible = shVisible;
+    if (shVisible) {
+      sh.position.set(v.px, 0.03, v.pz);
+      const sc = clamp(1.7 - v.feetY * 0.12, 0.55, 1.7);
+      sh.scale.setScalar(sc);
+      (sh.material as THREE.MeshBasicMaterial).opacity = clamp(
+        0.55 - v.feetY * 0.075,
+        0.05,
+        0.55
+      );
+    }
 
     /* --- karakter ışıkları --- */
     lights.current.position.set(v.px, v.feetY + 1.4, v.pz);
 
-    /* --- 3. şahıs kamera --- */
+    /* --- 3. şahıs kamera (yer altında taban mağara zemini) --- */
+    const camMinY = st.mineInside ? MINE.caveFloor + 0.7 : 0.7;
     if (v.snapCam) {
       v.snapCam = false;
       const dist = v.camDist + 1.7;
@@ -390,7 +391,7 @@ export default function Player() {
         v.feetY + 1.1 + Math.sin(cp) * dist,
         v.pz + Math.cos(v.camYaw) * Math.cos(cp) * dist
       );
-      if (camera.position.y < 0.7) camera.position.y = 0.7;
+      if (camera.position.y < camMinY) camera.position.y = camMinY;
     } else {
       const air = v.phase === "cruise" || v.phase === "glide" ? 1.7 : 0;
       const dist = v.camDist + air + v.speed * 0.055;
@@ -403,7 +404,7 @@ export default function Player() {
       camera.position.x = damp(camera.position.x, tmp.camTarget.x, 5, dt);
       camera.position.y = damp(camera.position.y, tmp.camTarget.y, 4.5, dt);
       camera.position.z = damp(camera.position.z, tmp.camTarget.z, 5, dt);
-      if (camera.position.y < 0.7) camera.position.y = 0.7;
+      if (camera.position.y < camMinY) camera.position.y = camMinY;
     }
 
     tmp.lookAt.set(v.px, v.feetY + PIVOT_Y + 0.2, v.pz);

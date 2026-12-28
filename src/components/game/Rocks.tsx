@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { ARENA_START_W, ARENA_START_D, boundsFor } from "@/lib/arena";
+import { ARENA_START_W, ARENA_START_D, boundsFor, MINE } from "@/lib/arena";
 import { useUI } from "@/lib/uiStore";
 
 /* ---------- deterministik rastgelelik ---------- */
@@ -157,6 +157,7 @@ function place(
     const x = (rng() * 2 - 1) * (bx - 1.5);
     const z = (rng() * 2 - 1) * (bz - 1.5);
     if (Math.hypot(x, z) < 9) continue; // doğuş padı boş kalsın
+    if (Math.hypot(x - MINE.x, z - MINE.z) < 15) continue; // maden girişi açık kalsın
     const p = new THREE.Vector2(x, z);
     if (placed.some((q) => q.distanceTo(p) < minGap)) continue;
     placed.push(p);
@@ -187,6 +188,7 @@ function placeRing(
     const z = (rng() * 2 - 1) * (newBz - 1.5);
     // eski dikdörtgenin içindeyse atla (halka bölgesi)
     if (Math.abs(x) < oldBx - 2 && Math.abs(z) < oldBz - 2) continue;
+    if (Math.hypot(x - MINE.x, z - MINE.z) < 15) continue; // maden girişi açık kalsın
     const p = new THREE.Vector2(x, z);
     if (placed.some((q) => q.distanceTo(p) < minGap)) continue;
     placed.push(p);
@@ -255,9 +257,10 @@ export default function Rocks() {
     const rng = rngRef.current;
     const { bx, bz } = boundsFor(ARENA_START_W, ARENA_START_D);
     const placed = placedRef.current;
-    const big = place(rng, 30, 1.7, 4.2, 5.5, placed, 0.22, bx, bz);
-    const mid = place(rng, 34, 0.8, 1.6, 3.2, placed, 0.24, bx, bz);
-    const stones = place(rng, 190, 0.22, 0.85, 1.1, placed, 0.3, bx, bz);
+    // azaltılmış kaya sayısı — zemin boş ve temiz dursun
+    const big = place(rng, 9, 1.7, 4.2, 6.5, placed, 0.22, bx, bz);
+    const mid = place(rng, 10, 0.8, 1.6, 4.2, placed, 0.24, bx, bz);
+    const stones = place(rng, 52, 0.22, 0.85, 1.6, placed, 0.3, bx, bz);
     return {
       big: splitN(big, 3),
       mid: splitN(mid, 2),
@@ -278,13 +281,13 @@ export default function Rocks() {
     const placed = placedRef.current;
     setSplits((prev) => {
       const big = placeRing(
-        rng, 6, 1.7, 3.4, 5.5, placed, 0.22, old.bx, old.bz, nowB.bx, nowB.bz
+        rng, 2, 1.7, 3.4, 6.5, placed, 0.22, old.bx, old.bz, nowB.bx, nowB.bz
       );
       const mid = placeRing(
-        rng, 7, 0.8, 1.6, 3.2, placed, 0.24, old.bx, old.bz, nowB.bx, nowB.bz
+        rng, 2, 0.8, 1.6, 4.2, placed, 0.24, old.bx, old.bz, nowB.bx, nowB.bz
       );
       const stones = placeRing(
-        rng, 34, 0.22, 0.85, 1.1, placed, 0.3, old.bx, old.bz, nowB.bx, nowB.bz
+        rng, 11, 0.22, 0.85, 1.6, placed, 0.3, old.bx, old.bz, nowB.bx, nowB.bz
       );
       return {
         big: prev.big.map((arr, i) => [...arr, ...splitN(big, 3)[i]]),
