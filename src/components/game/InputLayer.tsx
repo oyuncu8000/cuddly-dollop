@@ -1,0 +1,139 @@
+"use client";
+
+import { useEffect } from "react";
+import { input, updateAxes } from "@/lib/input";
+import { useUI } from "@/lib/uiStore";
+import { dashRequest, pointerTravel } from "@/lib/gameState";
+import { ensureAudio } from "@/lib/sfx";
+
+const MOVE_KEYS = new Set([
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Space",
+]);
+
+export default function InputLayer({
+  captureRef,
+}: {
+  captureRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  useEffect(() => {
+    const st = useUI.getState;
+
+    const markTouch = () => {
+      if (!st().isTouch) st().patch({ isTouch: true });
+    };
+
+    // --- Klavye ---
+    const kd = (e: KeyboardEvent) => {
+      if (MOVE_KEYS.has(e.code)) e.preventDefault();
+      input.keys.add(e.code);
+      updateAxes();
+      if (e.code === "KeyX" && !e.repeat) {
+        ensureAudio();
+        dashRequest.queued = true; // takla + patron dash
+      }
+    };
+    const ku = (e: KeyboardEvent) => {
+      input.keys.delete(e.code);
+      updateAxes();
+    };
+    const blur = () => {
+      input.keys.clear();
+      input.joyX = 0;
+      input.joyY = 0;
+      updateAxes();
+    };
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
+
+    window.addEventListener("touchstart", markTouch, { passive: true });
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches
+    ) {
+      markTouch();
+    }
+
+    // --- Kamera sürükleme + çift dokunuş ---
+    const el = captureRef.current;
+    let camId: number | null = null;
+    let lx = 0;
+    let ly = 0;
+    let lastDownT = 0;
+
+    const pd = (e: PointerEvent) => {
+      ensureAudio();
+      if (camId !== null) return;
+      camId = e.pointerId;
+      lx = e.clientX;
+      ly = e.clientY;
+      pointerTravel.last = 0;
+      const nowT = performance.now();
+      // çift dokunuş / çift tıklama → takla dash
+      if (nowT - lastDownT < 350 && e.pointerType !== "mouse") {
+        dashRequest.queued = true;
+      }
+      // farede de çift tık çalışsın (aynı eşiği kullan)
+      if (e.pointerType === "mouse" && nowT - lastDownT < 350) {
+        dashRequest.queued = true;
+      }
+      lastDownT = nowT;
+      try {
+        el?.setPointerCapture(e.pointerId);
+      } catch {
+        /* yoksay */
+      }
+    };
+    const pm = (e: PointerEvent) => {
+      if (e.pointerId !== camId) return;
+      const dx = e.clientX - lx;
+      const dy = e.clientY - ly;
+      pointerTravel.last += Math.hypot(dx, dy);
+      input.camDx += dx;
+      input.camDy += dy;
+      lx = e.clientX;
+      ly = e.clientY;
+    };
+    const pu = (e: PointerEvent) => {
+      if (e.pointerId !== camId) return;
+      camId = null;
+    };
+
+    el?.addEventListener("pointerdown", pd);
+    el?.addEventListener("pointermove", pm);
+    el?.addEventListener("pointerup", pu);
+    el?.addEventListener("pointercancel", pu);
+
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      input.zoom += e.deltaY * 0.006;
+    };
+    el?.addEventListener("wheel", wheel, { passive: false });
+
+    const ctx = (e: MouseEvent) => e.preventDefault();
+    el?.addEventListener("contextmenu", ctx);
+
+    return () => {
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("touchstart", markTouch);
+      el?.removeEventListener("pointerdown", pd);
+      el?.removeEventListener("pointermove", pm);
+      el?.removeEventListener("pointerup", pu);
+      el?.removeEventListener("pointercancel", pu);
+      el?.removeEventListener("wheel", wheel);
+      el?.removeEventListener("contextmenu", ctx);
+    };
+  }, [captureRef]);
+
+  return null;
+}
